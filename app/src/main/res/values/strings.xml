@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">USSD خارجي</string>
+    <string name="service_desc">يعرض نوافذ USSD (كلمة المرور والتأكيد) على الشاشة الخارجية، وينقل ما تكتبه إليها. لا يحفظ كلمة المرور ولا يملك إذن الإنترنت.</string>
+</resources>
