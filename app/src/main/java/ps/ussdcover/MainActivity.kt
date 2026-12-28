@@ -136,7 +136,16 @@ class MainActivity : Activity() {
         if (PinStore.has(this)) Action("حذف كلمة المرور") { PinStore.clear(this); more() } else null,
         Action("طلب رمز آخر") { dialPad() },
         Action("سحب الموافقة") { withdraw() },
+        Action("سياسة الخصوصية") { privacy() },
         Action("سجل التشخيص") { panel.show(Screen(Diag.dump(), emptyList(), listOf(Action("رجوع") { more() }))) },
+    )))
+
+    private fun privacy(): Unit = panel.show(Screen(getString(R.string.privacy), emptyList(), listOf(
+        Action("فتح الرابط Open", PanelView.GREEN) {
+            // The browser does the download; this app has no internet permission.
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(getString(R.string.privacy_url)))) }
+        },
+        Action("رجوع") { more() },
     )))
 
     private fun withdraw() {
