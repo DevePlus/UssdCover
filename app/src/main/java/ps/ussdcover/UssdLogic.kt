@@ -2,7 +2,7 @@ package ps.ussdcover
 
 /** Pure decision logic, kept free of Android types so it can be unit tested. */
 object UssdLogic {
-    /** Packages known to host the USSD dialog. Others are only learned right after we dial. */
+    /** Packages known to host the USSD dialog. Windows of any other app are never read. */
     val PHONE_PACKAGES = setOf(
         "com.android.phone",
         "com.samsung.android.app.telephonyui",

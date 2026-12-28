@@ -18,7 +18,7 @@ object Dialer {
         if (!granted(c, android.Manifest.permission.READ_PHONE_STATE)) emptyList()
         else runCatching { c.getSystemService(TelecomManager::class.java).callCapablePhoneAccounts }.getOrDefault(emptyList())
 
-    /** Choosing the SIM here avoids the system SIM picker, which would open on the broken screen. */
+    /** Choosing the SIM here avoids the system SIM picker, which would open on the inner screen. */
     @SuppressLint("MissingPermission")
     fun dial(c: Context, code: String, simIndex: Int): String? {
         if (!canDial(c)) return "إذن الاتصال غير ممنوح"

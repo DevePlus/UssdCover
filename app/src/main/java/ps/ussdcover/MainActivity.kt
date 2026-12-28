@@ -39,9 +39,8 @@ class MainActivity : Activity() {
         setContentView(frame)
         DualScreen.prepare()
         Diag.log("app opened on display ${display?.displayId}")
-        if (!Dialer.canDial(this)) requestPermissions(
-            arrayOf(android.Manifest.permission.CALL_PHONE, android.Manifest.permission.READ_PHONE_STATE), 1)
         home()
+        if (Consent.given(this)) askPhonePermission()
     }
 
     override fun onStart() {
@@ -52,6 +51,22 @@ class MainActivity : Activity() {
         if (UssdService.instance?.screen != null) DualScreen.start(this)
         if (inSession || UssdService.instance?.screen != null) render()
     }
+
+    private fun askPhonePermission() {
+        if (!Dialer.canDial(this)) requestPermissions(
+            arrayOf(android.Manifest.permission.CALL_PHONE, android.Manifest.permission.READ_PHONE_STATE), 1)
+    }
+
+    /** Prominent disclosure: shown before anything else, and again until it is accepted. */
+    private fun disclosure(): Unit = panel.show(Screen(getString(R.string.disclosure), emptyList(), listOf(
+        Action("أوافق Agree", PanelView.GREEN) { Consent.accept(this); home(); askPhonePermission() },
+        Action("لا أوافق Decline") { declined() },
+    )))
+
+    private fun declined(): Unit = panel.show(Screen(getString(R.string.declined), emptyList(), listOf(
+        Action("مراجعة Review", PanelView.GREEN) { disclosure() },
+        Action("خروج Exit") { finish() },
+    )))
 
     override fun onResume() { super.onResume(); if (needsService) home() }
 
@@ -97,12 +112,13 @@ class MainActivity : Activity() {
     }
 
     private fun home(notice: String = "", phone: String = "", amount: String = "") {
+        if (!Consent.given(this)) { needsService = false; return disclosure() }
         needsService = UssdService.instance == null
         if (needsService) return panel.show(Screen(
             "فعّل خدمة «${getString(R.string.app_name)}» من إعدادات إمكانية الوصول.", emptyList(), listOf(
                 Action("فتح الإعدادات", PanelView.GREEN) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                 Action("تحديث") { home() })))
-        val note = notice.ifEmpty { if (PinStore.has(this)) "تحويل" else "احفظ كلمة المرور من «المزيد»" }
+        val note = notice.ifEmpty { if (PinStore.has(this)) "تحويل" else "احفظ كلمة المرور" }
         panel.show(Screen(note, listOf(
             Field("جوال", "05", 8, initial = phone), Field("المبلغ", max = 6, initial = amount),
         ), listOfNotNull(
@@ -119,8 +135,16 @@ class MainActivity : Activity() {
         Action(if (PinStore.has(this)) "تغيير كلمة المرور" else "حفظ كلمة المرور") { editPin() },
         if (PinStore.has(this)) Action("حذف كلمة المرور") { PinStore.clear(this); more() } else null,
         Action("طلب رمز آخر") { dialPad() },
+        Action("سحب الموافقة") { withdraw() },
         Action("سجل التشخيص") { panel.show(Screen(Diag.dump(), emptyList(), listOf(Action("رجوع") { more() }))) },
     )))
+
+    private fun withdraw() {
+        PinStore.clear(this)
+        Consent.withdraw(this)
+        UssdService.instance?.disableSelf()
+        declined()
+    }
 
     private fun editPin(): Unit = panel.show(Screen("كلمة مرور الدفع، تُحفظ مشفّرة على هذا الهاتف فقط", listOf(Field(secret = true, max = 12)), listOf(
         Action("حفظ", PanelView.GREEN) { (pin) -> if (pin.isNotEmpty()) { PinStore.save(this, pin); home("تم حفظ كلمة المرور") } },

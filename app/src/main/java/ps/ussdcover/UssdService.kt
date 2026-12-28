@@ -3,7 +3,6 @@ package ps.ussdcover
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityOptions
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.graphics.PixelFormat
 import android.os.Bundle
 import android.os.Handler
@@ -31,7 +30,6 @@ class UssdService : AccessibilityService() {
     }
 
     private val ui = Handler(Looper.getMainLooper())
-    private val learned = mutableSetOf<String>()
     private var overlay: PanelView? = null
     /** What the running session wants on screen; null when idle. */
     var screen: Screen? = null
@@ -44,7 +42,7 @@ class UssdService : AccessibilityService() {
     private var shown: Dialog? = null       // dialog currently mirrored
     private var answered: Dialog? = null    // dialog already replied to; ignored until it changes
     private var answeredAt = 0L
-    private var learnUntil = 0L
+    private var replyUntil = 0L
     private var pollUntil = 0L
     private var lastEventText = ""
     private var rejected = ""
@@ -96,7 +94,7 @@ class UssdService : AccessibilityService() {
             }
             preparing = false
             transfer = isTransfer
-            learnUntil = now() + 90_000
+            replyUntil = now() + 90_000
             Diag.log("dialling; ${Displays.describe(this)}")
             val error = dial()
             if (error != null) { stopSession(); onError(error) } else startPolling()
@@ -108,18 +106,17 @@ class UssdService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
-        val known = isPhone(pkg)
-        if (!known && now() > learnUntil) return // other apps' events are dropped unread
+        if (pkg == packageName || !Consent.given(this)) return
+        if (!isPhone(pkg)) return // other apps' events are dropped unread
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             Diag.log("event $pkg ${event.className} display=${event.displayId}")
-            if (known && event.className?.contains("Dialog") == true) lastEventText = event.text.joinToString("\n")
+            if (event.className?.contains("Dialog") == true) lastEventText = event.text.joinToString("\n")
         }
-        if (known || event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) startPolling()
+        startPolling()
     }
 
     private fun isPhone(pkg: String) =
-        pkg in UssdLogic.PHONE_PACKAGES || pkg in learned || (BuildConfig.DEBUG && pkg == "ps.mockussd")
+        pkg in UssdLogic.PHONE_PACKAGES || (BuildConfig.DEBUG && pkg == "ps.mockussd")
 
     // ---- polling: only while a USSD session is plausible ----
 
@@ -133,14 +130,14 @@ class UssdService : AccessibilityService() {
 
     private fun startPolling() {
         // Carrier replies can be slow after we dial or answer, so those get the long window.
-        val span = if (screen != null || now() < learnUntil) 60_000L else 4_000L
+        val span = if (screen != null || now() < replyUntil) 60_000L else 4_000L
         pollUntil = maxOf(pollUntil, now() + span)
         ui.removeCallbacks(poll)
         ui.postDelayed(poll, 60)
     }
 
     private fun tick() {
-        if (preparing) return
+        if (preparing || !Consent.given(this)) return
         val d = findDialog()
         if (d == null) {
             answered = null; dismissed = null
@@ -181,22 +178,14 @@ class UssdService : AccessibilityService() {
             if (root == null) { seen += "d${all.keyAt(i)}:type${w.type}:noRoot"; continue }
             val pkg = root.packageName?.toString() ?: continue
             if (pkg == packageName) continue
-            val known = isPhone(pkg)
-            if (!known && (now() > learnUntil || !mayLearn(pkg))) { seen += "d${all.keyAt(i)}:type${w.type}:other"; continue }
+            if (!isPhone(pkg)) { seen += "d${all.keyAt(i)}:type${w.type}:other"; continue }
             val d = parse(root, w.id, pkg)
             if (d == null) { seen += "d${all.keyAt(i)}:$pkg:$rejected"; continue }
-            if (!known) { learned += pkg; Diag.log("learned $pkg") }
             return d
         }
         // Package names and node counts of phone windows only; never their text.
         if (screen != null || lastEventText.isNotEmpty()) Diag.log("no dialog; displays=${all.size()} $seen")
         return null
-    }
-
-    /** Only preinstalled apps other than the launcher/system UI/settings can be adopted as the USSD host. */
-    private fun mayLearn(pkg: String): Boolean {
-        if (listOf("systemui", "launcher", "settings", "inputmethod", "honeyboard").any { it in pkg }) return false
-        return runCatching { packageManager.getApplicationInfo(pkg, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(false)
     }
 
     private fun parse(root: AccessibilityNodeInfo, windowId: Int, pkg: String): Dialog? {
@@ -298,7 +287,7 @@ class UssdService : AccessibilityService() {
 
     fun stopSession() {
         ui.removeCallbacksAndMessages(null)
-        shown = null; answered = null; dismissed = null; lastEventText = ""; transfer = false; pinSent = false; launched = false; preparing = false; reached = false; learnUntil = 0; pollUntil = 0
+        shown = null; answered = null; dismissed = null; lastEventText = ""; transfer = false; pinSent = false; launched = false; preparing = false; reached = false; replyUntil = 0; pollUntil = 0
         hide()
     }
 
