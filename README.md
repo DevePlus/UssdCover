@@ -35,6 +35,12 @@
 - تشغيل الشاشتين قد يقلب الشاشة الخارجية. التطبيق يثبّت المحتوى، لكن هذا لم يُختبر إلا على المحاكي.
 - المشروع مستقل ولا علاقة له بسامسونج أو بأي مزوّد دفع. استخدمه على مسؤوليتك.
 
+## تطبيقات الشاشة الخارجية
+مجموعة تطبيقات صغيرة هدفها أن تستخدم هاتفك من الشاشة الخارجية، دون الدخول إلى الشاشة الداخلية:
+
+- **USSD خارجي** (هذا التطبيق): رموز USSD والتحويل.
+- [رد خارجي](https://github.com/DevePlus/CallCover): المكالمات.
+
 </div>
 
 ---
@@ -61,4 +67,4 @@ Use USSD codes from the **cover screen only** on a Galaxy Z Flip, without unfold
 
 `mock/` is a fake carrier app. `test/*.sh` run the whole flow against it on `emulator-5554` with a second display.
 
-Not affiliated with Samsung or any payment provider. Use at your own risk. [MIT](LICENSE).
+Part of a small set of cover-screen apps, with [CallCover](https://github.com/DevePlus/CallCover). Not affiliated with Samsung or any payment provider. Use at your own risk. [MIT](LICENSE).
